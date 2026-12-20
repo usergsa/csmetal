@@ -46,7 +46,8 @@
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
-  main { max-width: 980px; margin: 0 auto; display: grid; gap: 2rem; }
+  main { max-width: 980px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  main > * { min-width: 0; }
   h1 { margin: 0; font-size: clamp(1.7rem, 4.5vw, 2.4rem); line-height: 1.15; text-wrap: balance; letter-spacing: -0.01em; }
   .lead { margin: .5rem 0 0; color: var(--muted); max-width: 60ch; }
   .step { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 1rem; }
@@ -69,9 +70,9 @@
   .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
   #crop {
     display: block; width: 100%; height: auto; margin-top: 1rem; border-radius: 6px;
-    border: 1px solid var(--line); touch-action: none; cursor: crosshair; background: #000;
+    border: 1px solid var(--line); cursor: crosshair; background: #000;
   }
-  #proc { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); background: #fff; touch-action: none; cursor: pointer; }
+  #proc { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
   button.x {
     border: 0; background: transparent; color: var(--muted); padding: 0 .25rem; margin-left: .3rem;
     font: 500 .8rem var(--font-ui); line-height: 1; cursor: pointer; border-radius: 4px;
@@ -110,6 +111,38 @@
     margin: 0; padding: .8rem; max-height: 420px; overflow: auto;
     background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
     font: 400 .78rem/1.5 var(--font-mono); white-space: pre; color: var(--fg);
+  }
+  .objpanel { margin-top: 1rem; }
+  .objpanel h3 { margin: 0; font-size: 1rem; }
+  #obj {
+    margin: .9rem 0 0; padding: .8rem; max-height: 340px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    font: 400 .8rem/1.5 var(--font-mono); white-space: pre; color: var(--fg);
+  }
+  @media (pointer: coarse) {
+    button.x { min-width: 2.25rem; min-height: 2.25rem; font-size: 1rem; }
+    .check input { width: 1.25rem; height: 1.25rem; }
+  }
+  /* celular */
+  @media (max-width: 600px) {
+    body { padding-block: 1.5rem 3rem; }
+    main { gap: 1.5rem; }
+    .step { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+    .num { width: 1.7rem; height: 1.7rem; font-size: .8rem; }
+    .step h2 { margin: 0 0 .25rem; }
+    .panel { padding: .85rem; }
+    .drop { padding: 1.2rem .9rem; }
+    .row { gap: .6rem; }
+    .row > label.f, .row > .check { flex: 1 1 100%; }
+    .row > button { flex: 1 1 auto; }
+    select { width: 100%; font-size: 16px; min-height: 44px; }
+    button { min-height: 44px; }
+    input[type=range] { width: 100%; }
+    .tablewrap { max-height: 60vh; }
+    th, td { font-size: 16px; min-width: 4rem; padding: .4rem .5rem; }
+    td.rn { min-width: 3.4rem; }
+    #log { max-height: 300px; }
+    #obj { max-height: 260px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -196,14 +229,31 @@
   <section class="step">
     <div class="num">3</div>
     <div>
-      <h2>Baixe a planilha</h2>
+      <h2>Baixe ou copie os dados</h2>
       <div class="panel">
-        <label class="check"><input id="nums" type="checkbox" checked> Converter valores como 1.234,56 e R$ 10,00 em números</label>
+        <label class="check"><input id="nums" type="checkbox" checked> Converter valores como 1.234,56 e R$ 10,00 em números (planilha e objeto)</label>
         <div class="row">
           <button id="dl" disabled>Baixar .xlsx</button>
           <button id="copy" class="ghost" disabled>Copiar para colar no Excel</button>
         </div>
         <div class="status" id="status2" role="status" aria-live="polite"></div>
+      </div>
+      <div class="panel objpanel">
+        <h3>Objeto com os dados</h3>
+        <p class="meta" style="margin-top:.25rem">Muda sozinho quando você edita, remove ou adiciona algo na tabela.</p>
+        <div class="row">
+          <label class="f" for="objfmt">Formato
+            <select id="objfmt">
+              <option value="obj">Lista de objetos (JSON)</option>
+              <option value="arr">Lista de listas (JSON)</option>
+              <option value="js">Variável JavaScript (lista de objetos)</option>
+            </select>
+          </label>
+          <label class="check" for="objcab"><input id="objcab" type="checkbox" checked> Primeira linha são os nomes dos campos</label>
+          <button id="objcopy" class="ghost" type="button" disabled>Copiar objeto</button>
+        </div>
+        <pre id="obj" tabindex="0" aria-label="Objeto com os dados da planilha">Os dados aparecem aqui depois da leitura.</pre>
+        <div class="status" id="objstatus" role="status" aria-live="polite"></div>
       </div>
     </div>
   </section>
@@ -714,13 +764,22 @@ function pontoNaFoto(e) {
   return [(e.clientX - r.left) * (c.width / r.width) / f, (e.clientY - r.top) * (c.height / r.height) / f];
 }
 let arrasto = -1;
-$('crop').addEventListener('pointerdown', e => {
-  if (!quad) return;
+const coarse = () => matchMedia('(pointer: coarse)').matches;
+function pontoMaisPerto(e) {
+  if (!quad) return -1;
   const c = $('crop'), r = c.getBoundingClientRect(), p = pontoNaFoto(e);
-  const lim = 30 * (c.width / r.width) / fCrop();   // 30 px de tela, em coordenadas da foto
+  const lim = (coarse() ? 40 : 30) * (c.width / r.width) / fCrop();   // em pixels de tela, convertido para a foto
   let best = -1, bd = lim;
   quad.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = i; } });
-  if (best >= 0) { arrasto = best; c.setPointerCapture(e.pointerId); e.preventDefault(); }
+  return best;
+}
+// Só bloqueia a rolagem da página quando o dedo começa em cima de um ponto; no resto da imagem a página rola normalmente.
+$('crop').addEventListener('touchstart', e => {
+  if (e.touches.length === 1 && pontoMaisPerto(e.touches[0]) >= 0) e.preventDefault();
+}, { passive: false });
+$('crop').addEventListener('pointerdown', e => {
+  const best = pontoMaisPerto(e);
+  if (best >= 0) { arrasto = best; $('crop').setPointerCapture(e.pointerId); e.preventDefault(); }
 });
 $('crop').addEventListener('pointermove', e => {
   if (arrasto < 0) return;
@@ -774,7 +833,7 @@ const ordena = a => { a.ys.sort((p, q) => p.c - q.c); a.xs.sort((p, q) => p.c - 
 let linhaArrastada = null;
 function pontoNaGrade(e) {
   const c = $('proc'), r = c.getBoundingClientRect(), k = c.width / r.width;
-  return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k, tol: 14 * k };
+  return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k, tol: (coarse() ? 24 : 14) * k };
 }
 function linhaMaisPerto(p) {
   let best = null, bd = p.tol;
@@ -782,34 +841,48 @@ function linhaMaisPerto(p) {
   gradeAtual.xs.forEach((l, i) => { const d = Math.abs(l.c - p.x); if (d < bd) { bd = d; best = { eixo: 'x', i, l }; } });
   return best;
 }
-$('proc').addEventListener('pointerdown', e => {
-  if (!gradeAtual) return;
-  const p = pontoNaGrade(e), a = gradeAtual, modo = $('gmodo').value;
-  const nome = eixo => (eixo === 'y' ? 'horizontal' : 'vertical');
+const nomeEixo = eixo => (eixo === 'y' ? 'horizontal' : 'vertical');
+const avisaGrade = () => setStatus('Grade alterada. Toque em "Reler com esta grade" para ler as células de novo.');
+// adicionar e remover agem só num toque curto, para que rolar a página por cima da imagem não mexa na grade
+function agirToque(p, modo) {
+  const a = gradeAtual;
   if (modo === 'addh' || modo === 'addv') {
     const eixo = modo === 'addh' ? 'y' : 'x', lista = eixo === 'y' ? a.ys : a.xs;
     const c = Math.max(0, Math.min((eixo === 'y' ? a.H : a.W) - 1, Math.round(eixo === 'y' ? p.y : p.x)));
     lista.push({ c, t: 4 });
     ordena(a);
-    log('Linha ' + nome(eixo) + ' adicionada em ' + (eixo === 'y' ? 'y=' : 'x=') + c);
+    log('Linha ' + nomeEixo(eixo) + ' adicionada em ' + (eixo === 'y' ? 'y=' : 'x=') + c);
     desenhaGrade();
-    setStatus('Grade alterada. Clique em "Reler com esta grade" para ler as células de novo.');
-    return;
+    return avisaGrade();
   }
-  const alvo = linhaMaisPerto(p);
-  if (!alvo) return;
   if (modo === 'remover') {
+    const alvo = linhaMaisPerto(p);
+    if (!alvo) return;
     const lista = alvo.eixo === 'y' ? a.ys : a.xs;
-    if (lista.length <= 2) return setStatus('A grade precisa de pelo menos 2 linhas ' + nome(alvo.eixo) + 's.', true);
+    if (lista.length <= 2) return setStatus('A grade precisa de pelo menos 2 linhas ' + nomeEixo(alvo.eixo) + 's.', true);
     lista.splice(alvo.i, 1);
-    log('Linha ' + nome(alvo.eixo) + ' removida (' + (alvo.eixo === 'y' ? 'y=' : 'x=') + Math.round(alvo.l.c) + ')');
+    log('Linha ' + nomeEixo(alvo.eixo) + ' removida (' + (alvo.eixo === 'y' ? 'y=' : 'x=') + Math.round(alvo.l.c) + ')');
     desenhaGrade();
-    setStatus('Grade alterada. Clique em "Reler com esta grade" para ler as células de novo.');
-    return;
+    avisaGrade();
   }
-  linhaArrastada = alvo;
-  $('proc').setPointerCapture(e.pointerId);
-  e.preventDefault();
+}
+let toque = null;
+$('proc').addEventListener('touchstart', e => {
+  if (!gradeAtual || e.touches.length !== 1 || $('gmodo').value !== 'mover') return;
+  const t = e.touches[0];
+  if (linhaMaisPerto(pontoNaGrade(t))) e.preventDefault();
+}, { passive: false });
+$('proc').addEventListener('pointerdown', e => {
+  if (!gradeAtual) return;
+  const p = pontoNaGrade(e), modo = $('gmodo').value;
+  toque = { cx: e.clientX, cy: e.clientY, p, modo };
+  if (modo === 'mover') {
+    const alvo = linhaMaisPerto(p);
+    if (!alvo) { toque = null; return; }
+    linhaArrastada = alvo;
+    $('proc').setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
 });
 $('proc').addEventListener('pointermove', e => {
   if (!linhaArrastada) return;
@@ -817,15 +890,23 @@ $('proc').addEventListener('pointermove', e => {
   linhaArrastada.l.c = Math.max(0, Math.min((y ? a.H : a.W) - 1, y ? p.y : p.x));
   desenhaGrade();
 });
-['pointerup', 'pointercancel'].forEach(ev => $('proc').addEventListener(ev, () => {
-  if (!linhaArrastada) return;
+function soltaLinha() {
+  if (!linhaArrastada) return false;
   const y = linhaArrastada.eixo === 'y';
   log('Linha ' + (y ? 'horizontal' : 'vertical') + ' movida para ' + (y ? 'y=' : 'x=') + Math.round(linhaArrastada.l.c));
   linhaArrastada = null;
   ordena(gradeAtual);
   desenhaGrade();
-  setStatus('Grade alterada. Clique em "Reler com esta grade" para ler as células de novo.');
-}));
+  avisaGrade();
+  return true;
+}
+$('proc').addEventListener('pointerup', e => {
+  const t = toque;
+  toque = null;
+  if (soltaLinha() || !t) return;
+  if (Math.hypot(e.clientX - t.cx, e.clientY - t.cy) < 8) agirToque(t.p, t.modo);
+});
+$('proc').addEventListener('pointercancel', () => { toque = null; soltaLinha(); });
 $('regrade').addEventListener('click', () => {
   if (!srcData) return;
   const a = analisar(endireitar());
@@ -1035,6 +1116,7 @@ function render(grid) {
   if (!grid.length) {
     out.innerHTML = '<div class="empty">Nada para mostrar ainda.</div>';
     $('dl').disabled = $('copy').disabled = true;
+    atualizaObjeto();
     return;
   }
   const cols = grid[0].length;
@@ -1048,12 +1130,81 @@ function render(grid) {
   renumera();
   $('dl').disabled = $('copy').disabled = false;
 }
+/* ---------- objeto com os dados (acompanha a tabela) ---------- */
+function nomesCampos(cab, n) {
+  const usados = {};
+  return Array.from({ length: n }, (_, j) => {
+    const base = String(cab[j] || '').trim() || letraCol(j);
+    let k = base, i = 2;
+    while (usados[k]) k = base + '_' + i++;
+    usados[k] = 1;
+    return k;
+  });
+}
+function montaDados() {
+  const t = readTable();
+  if (!t.length || !t[0].length) return null;
+  const conv = $('nums').checked, fmt = $('objfmt').value;
+  const v = r => r.map(x => (conv ? toValue(x) : x));
+  if (fmt === 'arr') {
+    const linhas = t.map(v);
+    return { fmt, valor: linhas, texto: linhas.length ? '[\n' + linhas.map(r => '  ' + JSON.stringify(r)).join(',\n') + '\n]' : '[]' };
+  }
+  const cab = $('objcab').checked;
+  const campos = nomesCampos(cab ? t[0] : [], t[0].length);
+  const corpo = (cab ? t.slice(1) : t).map(v);
+  const valor = corpo.map(r => Object.fromEntries(campos.map((k, j) => [k, r[j]])));
+  // o texto é montado campo a campo para manter a ordem das colunas, mesmo com nomes numéricos
+  const texto = corpo.length
+    ? '[\n' + corpo.map(r => '  {\n' + campos.map((k, j) => '    ' + JSON.stringify(k) + ': ' + JSON.stringify(r[j])).join(',\n') + '\n  }').join(',\n') + '\n]'
+    : '[]';
+  return { fmt, valor, texto: fmt === 'js' ? 'const dados = ' + texto + ';' : texto };
+}
+let objPendente = false;
+function atualizaObjeto() {
+  if (objPendente) return;
+  objPendente = true;
+  requestAnimationFrame(() => {
+    objPendente = false;
+    const d = montaDados();
+    $('objcab').disabled = $('objfmt').value === 'arr';
+    window.dadosPlanilha = d ? d.valor : null;   // o mesmo objeto, disponível no console do navegador
+    $('objcopy').disabled = !d;
+    if (!d) {
+      $('obj').textContent = 'Os dados aparecem aqui depois da leitura.';
+      $('objstatus').textContent = '';
+      return;
+    }
+    $('obj').textContent = d.texto;
+    $('objstatus').textContent = d.valor.length + (d.valor.length === 1 ? ' item' : ' itens') + ' · atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+  });
+}
+['objfmt', 'objcab', 'nums'].forEach(id => $(id).addEventListener('change', atualizaObjeto));
+$('out').addEventListener('input', atualizaObjeto);
+$('objcopy').addEventListener('click', async () => {
+  const d = montaDados();
+  if (!d) return;
+  try {
+    await navigator.clipboard.writeText(d.texto);
+    $('objstatus').textContent = 'Objeto copiado (' + d.valor.length + ' itens).';
+    log('Objeto copiado: formato=' + d.fmt + ' | itens=' + d.valor.length + ' | ' + d.texto.length + ' caracteres');
+  } catch {
+    const r = document.createRange();
+    r.selectNodeContents($('obj'));
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+    $('objstatus').textContent = 'Cópia automática indisponível. O objeto foi selecionado, copie com o menu do navegador.';
+  }
+});
+
 function renumera() {
   document.querySelectorAll('#tbl thead th .n').forEach((s, i) => { s.textContent = letraCol(i); });
   document.querySelectorAll('#tbl tbody tr').forEach((tr, i) => { tr.querySelector('.rn .n').textContent = i + 1; });
   const l = document.querySelectorAll('#tbl tbody tr').length, c = document.querySelectorAll('#tbl thead th .n').length;
   if ($('tcount')) $('tcount').textContent = l + ' linhas × ' + c + ' colunas';
   if (!l || !c) { $('dl').disabled = $('copy').disabled = true; }
+  atualizaObjeto();
 }
 $('out').addEventListener('click', e => {
   const b = e.target.closest('button');
