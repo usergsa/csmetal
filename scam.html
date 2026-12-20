@@ -1,0 +1,1175 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foto para Excel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* Layout: coluna única com três passos numerados (foto, conferir, baixar) e o log no fim. */
+  :root {
+    --bg: #f4f7f5;
+    --surface: #ffffff;
+    --fg: #16201b;
+    --muted: #586860;
+    --line: #d3dcd7;
+    --accent: #1d6f42;
+    --accent-fg: #ffffff;
+    --head: #e4eee8;
+    --danger: #a3361f;
+    --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1613;
+      --surface: #17211c;
+      --fg: #e6efe9;
+      --muted: #9bb0a5;
+      --line: #2c3b33;
+      --accent: #4cc27f;
+      --accent-fg: #07130c;
+      --head: #1f2d26;
+      --danger: #ff8a73;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 400 16px/1.5 var(--font-ui);
+    padding-block: 2.5rem 4rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  main { max-width: 980px; margin: 0 auto; display: grid; gap: 2rem; }
+  h1 { margin: 0; font-size: clamp(1.7rem, 4.5vw, 2.4rem); line-height: 1.15; text-wrap: balance; letter-spacing: -0.01em; }
+  .lead { margin: .5rem 0 0; color: var(--muted); max-width: 60ch; }
+  .step { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 1rem; }
+  .num {
+    width: 2.25rem; height: 2.25rem; border-radius: 50%;
+    display: grid; place-items: center;
+    font: 500 .95rem var(--font-mono);
+    background: var(--accent); color: var(--accent-fg);
+  }
+  .step h2 { margin: .15rem 0 .75rem; font-size: 1.15rem; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; }
+  .drop {
+    display: block; border: 2px dashed var(--line); border-radius: 10px;
+    padding: 1.6rem 1.1rem; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--head); }
+  .drop strong { display: block; font-weight: 600; }
+  .drop span { color: var(--muted); font-size: .9rem; }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #crop {
+    display: block; width: 100%; height: auto; margin-top: 1rem; border-radius: 6px;
+    border: 1px solid var(--line); touch-action: none; cursor: crosshair; background: #000;
+  }
+  #proc { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); background: #fff; touch-action: none; cursor: pointer; }
+  button.x {
+    border: 0; background: transparent; color: var(--muted); padding: 0 .25rem; margin-left: .3rem;
+    font: 500 .8rem var(--font-ui); line-height: 1; cursor: pointer; border-radius: 4px;
+  }
+  button.x:hover, button.x:focus-visible { color: var(--danger); background: var(--surface); }
+  .tools { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: .6rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: end; margin-top: 1rem; }
+  label.f { display: grid; gap: .25rem; font-size: .85rem; color: var(--muted); min-width: 0; }
+  select, input[type=range] { font: inherit; color: var(--fg); }
+  select {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .45rem .6rem; max-width: 100%;
+  }
+  input[type=range] { accent-color: var(--accent); width: 11rem; max-width: 100%; }
+  button {
+    font: 500 .95rem var(--font-ui); border-radius: 6px; padding: .6rem 1.1rem; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg);
+  }
+  button.ghost { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .status { margin-top: .9rem; font-size: .9rem; color: var(--muted); min-height: 1.3em; }
+  .status.err { color: var(--danger); }
+  progress { width: 100%; height: .5rem; margin-top: .5rem; accent-color: var(--accent); }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); max-height: 460px; }
+  table { border-collapse: collapse; font: 400 .85rem var(--font-mono); min-width: 100%; }
+  th, td { border: 1px solid var(--line); padding: .35rem .6rem; white-space: pre-wrap; min-width: 4.5rem; }
+  th { background: var(--head); font-weight: 500; color: var(--muted); position: sticky; top: 0; }
+  td.rn { background: var(--head); color: var(--muted); text-align: right; position: sticky; left: 0; min-width: 2.5rem; }
+  td[contenteditable]:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--head); }
+  .meta { margin: .6rem 0 0; font-size: .85rem; color: var(--muted); }
+  .check { display: flex; gap: .5rem; align-items: center; font-size: .9rem; }
+  .check input { accent-color: var(--accent); width: 1rem; height: 1rem; }
+  .empty { padding: 1.5rem 1.1rem; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; }
+  .logsec h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+  #log {
+    margin: 0; padding: .8rem; max-height: 420px; overflow: auto;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+    font: 400 .78rem/1.5 var(--font-mono); white-space: pre; color: var(--fg);
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Foto para Excel</h1>
+    <p class="lead">Envie a foto de uma tabela, nota ou lista. A foto é endireitada, tratada e lida no seu navegador, você corrige o que precisar e baixa um arquivo .xlsx. Nada sai do seu computador.</p>
+  </header>
+
+  <section class="step">
+    <div class="num">1</div>
+    <div>
+      <h2>Escolha a foto e marque a tabela</h2>
+      <div class="panel">
+        <label class="drop" id="drop">
+          <input id="file" type="file" accept="image/*">
+          <strong>Clique ou arraste uma imagem aqui</strong>
+          <span>JPG, PNG, WebP ou BMP. Quanto mais reta e iluminada a foto, melhor.</span>
+        </label>
+        <div id="cropbox" hidden>
+          <canvas id="crop" aria-label="Foto com 4 pontos para marcar os cantos da tabela"></canvas>
+          <p class="meta">Arraste os pontos 1 a 4 até os cantos da tabela: superior esquerdo, superior direito, inferior direito e inferior esquerdo. A foto é endireitada por eles antes da leitura. Deixe de fora linhas cortadas na borda da foto.</p>
+          <div class="row" style="margin-top:.5rem">
+            <label class="check"><input id="rectify" type="checkbox" checked> Endireitar e recortar pelos 4 pontos</label>
+            <button id="resetq" class="ghost" type="button">Reiniciar pontos</button>
+          </div>
+        </div>
+        <div class="row">
+          <label class="f" for="lang">Idioma do texto
+            <select id="lang">
+              <option value="por+eng">Português + Inglês</option>
+              <option value="por">Português</option>
+              <option value="eng">Inglês</option>
+              <option value="spa">Espanhol</option>
+            </select>
+          </label>
+          <label class="f" for="modo">Tipo de tabela
+            <select id="modo">
+              <option value="bordas">Com linhas de grade (lê célula por célula)</option>
+              <option value="texto">Sem linhas (lê o texto por posição)</option>
+            </select>
+          </label>
+          <button id="run" disabled>Ler a foto</button>
+        </div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+        <progress id="bar" max="1" value="0" hidden></progress>
+      </div>
+    </div>
+  </section>
+
+  <section class="step">
+    <div class="num">2</div>
+    <div>
+      <h2>Confira a tabela</h2>
+      <div id="procbox" hidden style="margin-bottom:1rem">
+        <canvas id="proc" aria-label="Imagem tratada com a grade detectada"></canvas>
+        <p class="meta">Imagem tratada que o leitor enxerga. As linhas laranja são a grade detectada. Arraste uma linha para mudar a posição, ou escolha outra ação abaixo para remover ou adicionar linhas. Depois clique em "Reler com esta grade".</p>
+        <div class="row" style="margin-top:.6rem">
+          <label class="f" for="gmodo">Ação ao tocar na imagem
+            <select id="gmodo">
+              <option value="mover">Mover linha (arraste)</option>
+              <option value="remover">Remover linha (toque nela)</option>
+              <option value="addh">Adicionar linha horizontal (toque onde ela fica)</option>
+              <option value="addv">Adicionar linha vertical (toque onde ela fica)</option>
+            </select>
+          </label>
+          <button id="reler" class="ghost" type="button">Reler com esta grade</button>
+          <button id="regrade" class="ghost" type="button">Refazer grade automática</button>
+        </div>
+        <p class="meta" id="gcount"></p>
+      </div>
+      <div class="row" id="gapbox" hidden style="margin-top:0;margin-bottom:.9rem">
+        <label class="f" for="gap">Separação de colunas
+          <input id="gap" type="range" min="0.6" max="4" step="0.1" value="1.5">
+        </label>
+        <span class="meta" style="margin:0">Aumente se colunas vizinhas ficaram separadas demais, diminua se ficaram coladas.</span>
+      </div>
+      <div id="out"><div class="empty">A tabela lida aparece aqui. Clique em qualquer célula para corrigir o texto.</div></div>
+    </div>
+  </section>
+
+  <section class="step">
+    <div class="num">3</div>
+    <div>
+      <h2>Baixe a planilha</h2>
+      <div class="panel">
+        <label class="check"><input id="nums" type="checkbox" checked> Converter valores como 1.234,56 e R$ 10,00 em números</label>
+        <div class="row">
+          <button id="dl" disabled>Baixar .xlsx</button>
+          <button id="copy" class="ghost" disabled>Copiar para colar no Excel</button>
+        </div>
+        <div class="status" id="status2" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="logsec">
+    <h2>Log da análise</h2>
+    <div class="row" style="margin-top:0;margin-bottom:.75rem">
+      <button id="logcopy" class="ghost">Copiar log</button>
+      <button id="logdl" class="ghost">Baixar log (.txt)</button>
+      <button id="logclear" class="ghost">Limpar</button>
+      <label class="check"><input id="verbose" type="checkbox" checked> Detalhar células, palavras e posições</label>
+      <span class="meta" style="margin:0" id="logcount">0 linhas</span>
+    </div>
+    <pre id="log" aria-live="off"></pre>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+/* CORE-START
+   Processamento de imagem e leitura. Não usa a página (DOM), então roda igual no navegador e no Node. */
+
+// Resolve um sistema linear n×n (eliminação de Gauss com pivô).
+function solveLinear(A, b) {
+  const n = b.length;
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+    [A[i], A[p]] = [A[p], A[i]]; [b[i], b[p]] = [b[p], b[i]];
+    for (let r = i + 1; r < n; r++) {
+      const f = A[r][i] / A[i][i];
+      for (let c = i; c < n; c++) A[r][c] -= f * A[i][c];
+      b[r] -= f * b[i];
+    }
+  }
+  const x = Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = b[i];
+    for (let c = i + 1; c < n; c++) s -= A[i][c] * x[c];
+    x[i] = s / A[i][i];
+  }
+  return x;
+}
+
+// Homografia que leva um ponto (u,v) do retângulo final para (x,y) na foto.
+function homography(dst, src) {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [u, v] = dst[i], [x, y] = src[i];
+    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); b.push(x);
+    A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); b.push(y);
+  }
+  return [...solveLinear(A, b), 1];
+}
+
+// Endireita o quadrilátero (TL, TR, BR, BL) da foto em um retângulo outW × outH.
+function warpQuad(img, quad, outW, outH) {
+  const H = homography([[0, 0], [outW, 0], [outW, outH], [0, outH]], quad);
+  const out = new Uint8ClampedArray(outW * outH * 4);
+  const { data, width, height } = img;
+  for (let v = 0; v < outH; v++) {
+    for (let u = 0; u < outW; u++) {
+      const w = H[6] * u + H[7] * v + 1;
+      const x = (H[0] * u + H[1] * v + H[2]) / w, y = (H[3] * u + H[4] * v + H[5]) / w;
+      const o = (v * outW + u) * 4;
+      if (x < 0 || y < 0 || x >= width - 1 || y >= height - 1) { out[o] = out[o + 1] = out[o + 2] = 255; out[o + 3] = 255; continue; }
+      const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0;
+      const i00 = (y0 * width + x0) * 4, i10 = i00 + 4, i01 = i00 + width * 4, i11 = i01 + 4;
+      for (let c = 0; c < 3; c++) {
+        out[o + c] = data[i00 + c] * (1 - fx) * (1 - fy) + data[i10 + c] * fx * (1 - fy) + data[i01 + c] * (1 - fx) * fy + data[i11 + c] * fx * fy;
+      }
+      out[o + 3] = 255;
+    }
+  }
+  return { data: out, width: outW, height: outH };
+}
+
+function toGray(img) {
+  const n = img.width * img.height, g = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const o = i * 4; g[i] = (img.data[o] * 299 + img.data[o + 1] * 587 + img.data[o + 2] * 114) / 1000; }
+  return g;
+}
+
+// Limiar adaptativo: compara cada pixel com a média da vizinhança (resolve sombras e fundo cinza).
+// bin = 1 onde há tinta. norm = imagem em tons de cinza com contraste reforçado e fundo branco.
+function binarize(gray, W, H, win, ratio) {
+  const S = W + 1, I = new Float64Array(S * (H + 1));
+  for (let y = 0; y < H; y++) {
+    let row = 0;
+    for (let x = 0; x < W; x++) { row += gray[y * W + x]; I[(y + 1) * S + x + 1] = I[y * S + x + 1] + row; }
+  }
+  const r = win >> 1, bin = new Uint8Array(W * H), norm = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+    for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+      const m = (I[y1 * S + x1] - I[y0 * S + x1] - I[y1 * S + x0] + I[y0 * S + x0]) / ((x1 - x0) * (y1 - y0));
+      const rr = m > 1 ? gray[y * W + x] / m : 1;
+      bin[y * W + x] = rr < ratio ? 1 : 0;
+      norm[y * W + x] = Math.round(255 * Math.max(0, Math.min(1, (rr - 0.5) / 0.45)));
+    }
+  }
+  return { bin, norm };
+}
+
+// Marca os pixels de tinta que fazem parte de sequências longas (linhas da grade). Aceita falhas de até 2 px.
+function runMask(bin, W, H, minLen, vertical) {
+  const mask = new Uint8Array(W * H);
+  const A = vertical ? W : H, B = vertical ? H : W;
+  for (let a = 0; a < A; a++) {
+    let start = -1, last = -1, miss = 0;
+    for (let b = 0; b <= B; b++) {
+      const on = b < B && bin[vertical ? b * W + a : a * W + b];
+      if (on) { if (start < 0) start = b; last = b; miss = 0; }
+      else if (start >= 0) {
+        miss++;
+        if (miss > 2 || b === B) {
+          if (last - start + 1 >= minLen) for (let k = start; k <= last; k++) mask[vertical ? k * W + a : a * W + k] = 1;
+          start = -1; miss = 0;
+        }
+      }
+    }
+  }
+  return mask;
+}
+
+// Acha as posições das linhas: faixas com muita tinta alinhada ao longo de pelo menos 30% do tamanho.
+function findLines(mask, W, H, vertical) {
+  const L = vertical ? W : H, S = vertical ? H : W;
+  const cnt = new Float64Array(L);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[y * W + x]) cnt[vertical ? x : y]++;
+  const found = [];
+  let i = 0;
+  while (i < L) {
+    if (cnt[i] > 0.02 * S) {
+      let j = i, sum = 0, wsum = 0;
+      while (j < L && cnt[j] > 0.02 * S) { sum += cnt[j]; wsum += cnt[j] * j; j++; }
+      if (sum / S >= 0.30) found.push({ c: wsum / sum, t: j - i, score: sum / S });
+      i = j;
+    } else i++;
+  }
+  const merged = [];
+  found.forEach(b => {
+    const l = merged[merged.length - 1];
+    if (l && b.c - l.c < 12) { if (b.score > l.score) merged[merged.length - 1] = b; }
+    else merged.push(b);
+  });
+  return merged;
+}
+
+// Se a foto cortou a borda da tabela, cria uma linha virtual na borda da imagem.
+function addEdges(lines, L) {
+  const a = lines.map(l => ({ c: l.c, t: l.t }));
+  if (!a.length || a[0].c > L * 0.03) a.unshift({ c: 0, t: 0 });
+  if (a[a.length - 1].c < L * 0.97) a.push({ c: L - 1, t: 0 });
+  return a.filter((l, i) => i === 0 || l.c - a[i - 1].c >= 14);
+}
+
+function analisar(rect) {
+  const W = rect.width, H = rect.height;
+  const gray = toGray(rect);
+  const { bin, norm } = binarize(gray, W, H, 41, 0.85);
+  const maskH = runMask(bin, W, H, Math.round(W * 0.05), false);
+  const maskV = runMask(bin, W, H, Math.round(H * 0.08), true);
+  const ys = addEdges(findLines(maskH, W, H, false), H);
+  const xs = addEdges(findLines(maskV, W, H, true), W);
+  // imagem limpa: a mesma imagem tratada, com as linhas da grade apagadas
+  const clean = Uint8Array.from(norm);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (maskH[i]) for (let d = -2; d <= 2; d++) { const yy = y + d; if (yy >= 0 && yy < H) clean[yy * W + x] = 255; }
+      if (maskV[i]) for (let d = -2; d <= 2; d++) { const xx = x + d; if (xx >= 0 && xx < W) clean[y * W + xx] = 255; }
+    }
+  }
+  return { W, H, norm, bin, maskH, maskV, ys, xs, clean };
+}
+
+// Recorta uma célula da imagem limpa, amplia (bilinear) e põe margem branca.
+function recorte(clean, W, xa, ya, xb, yb, esc, pad) {
+  const ww = (xb - xa) * esc, hh = (yb - ya) * esc;
+  const w = ww + pad * 2, h = hh + pad * 2;
+  const data = new Uint8ClampedArray(w * h * 4).fill(255);
+  for (let y = 0; y < hh; y++) {
+    for (let x = 0; x < ww; x++) {
+      const sx = xa + (x + 0.5) / esc - 0.5, sy = ya + (y + 0.5) / esc - 0.5;
+      const x0 = Math.max(xa, Math.min(xb - 1, Math.floor(sx))), y0 = Math.max(ya, Math.min(yb - 1, Math.floor(sy)));
+      const x1 = Math.min(xb - 1, x0 + 1), y1 = Math.min(yb - 1, y0 + 1);
+      const fx = Math.max(0, Math.min(1, sx - x0)), fy = Math.max(0, Math.min(1, sy - y0));
+      const v = clean[y0 * W + x0] * (1 - fx) * (1 - fy) + clean[y0 * W + x1] * fx * (1 - fy) + clean[y1 * W + x0] * (1 - fx) * fy + clean[y1 * W + x1] * fx * fy;
+      const o = ((y + pad) * w + (x + pad)) * 4;
+      data[o] = data[o + 1] = data[o + 2] = v;
+    }
+  }
+  return { data, width: w, height: h };
+}
+
+function limpa(t) {
+  return t.replace(/\s+/g, ' ').replace(/^[\s|\\\/_~'"`.,;:\u2014\u2013-]+|[\s|\\\/_~'"`.,;:\u2014\u2013-]+$/g, '').trim();
+}
+
+// Copia a região da célula da imagem limpa.
+function cellLocal(clean, W, xa, ya, xb, yb) {
+  const w = xb - xa, h = yb - ya, loc = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) loc[y * w + x] = clean[(ya + y) * W + xa + x];
+  return { arr: loc, w, h };
+}
+
+// Remove traços finos e compridos (restos de linhas de grade) e pontinhos soltos; letras não têm esse formato.
+function limpaComponentes(arr, w, h) {
+  const vis = new Uint8Array(w * h);
+  let removidos = 0;
+  for (let s = 0; s < w * h; s++) {
+    if (vis[s] || arr[s] >= 128) continue;
+    const pilha = [s], comp = [];
+    vis[s] = 1;
+    let x0 = w, x1 = 0, y0 = h, y1 = 0;
+    while (pilha.length) {
+      const i = pilha.pop(), x = i % w, y = (i / w) | 0;
+      comp.push(i);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const k = yy * w + xx;
+        if (!vis[k] && arr[k] < 128) { vis[k] = 1; pilha.push(k); }
+      }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const fino = bw >= 0.1 * w && bw > 3 * bh;
+    const ponto = comp.length < 6;
+    if (fino || ponto) {
+      removidos++;
+      comp.forEach(i => {
+        const x = i % w, y = (i / w) | 0;
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && yy >= 0 && xx < w && yy < h && (arr[yy * w + xx] >= 128 || fino || ponto)) arr[yy * w + xx] = 255;
+        }
+      });
+    }
+  }
+  return removidos;
+}
+
+// Procura, perto de uma linha da grade, a reta (talvez inclinada) que mais coincide com tinta dentro da célula.
+function ajustarLinha(norm, W, H, xa, xb, y0, raio) {
+  const xc = (xa + xb) / 2;
+  let melhor = { n: 0, s: 0, b: y0 };
+  for (let s = -0.1; s <= 0.1001; s += 0.01) {
+    for (let b = Math.round(y0 - raio); b <= y0 + raio; b++) {
+      let n = 0;
+      for (let x = xa; x < xb; x++) {
+        const y = Math.round(b + s * (x - xc));
+        if (y >= 0 && y < H && norm[y * W + x] < 128) n++;
+      }
+      if (n > melhor.n) melhor = { n, s, b };
+    }
+  }
+  return melhor;
+}
+
+// Lê uma célula (linha única; se vier vazio, tenta de novo como bloco). `lista` limita os caracteres aceitos.
+async function lerCelula(worker, a, i, j, toInput, lista) {
+  const mx = l => Math.round(l.t / 2) + 3;
+  const xa = Math.round(a.xs[j].c) + mx(a.xs[j]), xb = Math.round(a.xs[j + 1].c) - mx(a.xs[j + 1]);
+  const ya = Math.round(a.ys[i].c) + mx(a.ys[i]), yb = Math.round(a.ys[i + 1].c) - mx(a.ys[i + 1]);
+  if (xb - xa < 8 || yb - ya < 8) return { texto: '', conf: 0, tinta: 0, nota: 'célula pequena demais' };
+  // a linha de grade pode estar inclinada: o texto fica entre as duas retas ajustadas, não entre as alturas do meio
+  const ext = Math.round(0.35 * (a.ys[i + 1].c - a.ys[i].c));
+  const ya2 = Math.max(0, ya - ext), yb2 = Math.min(a.H, yb + ext);
+  const loc = cellLocal(a.clean, a.W, xa, ya2, xb, yb2);
+  const xc = (xa + xb) / 2;
+  const reta = y0 => {
+    const f = ajustarLinha(a.norm, a.W, a.H, xa, xb, y0, 30);
+    return f.n >= 0.5 * (xb - xa) ? f : { n: 0, s: 0, b: y0 };
+  };
+  const topo = reta(a.ys[i].c), base = reta(a.ys[i + 1].c);
+  for (let x = xa; x < xb; x++) {
+    const yt = Math.round(topo.b + topo.s * (x - xc)) + 4, yd = Math.round(base.b + base.s * (x - xc)) - 4;
+    for (let ly = 0; ly < loc.h; ly++) {
+      const y = ya2 + ly;
+      if (y < yt || y > yd) loc.arr[ly * loc.w + (x - xa)] = 255;
+    }
+  }
+  limpaComponentes(loc.arr, loc.w, loc.h);
+  let escuros = 0;
+  for (let k = 0; k < loc.arr.length; k++) if (loc.arr[k] < 128) escuros++;
+  const tinta = +(100 * escuros / loc.arr.length).toFixed(1);
+  if (tinta < 0.3) return { texto: '', conf: 100, tinta, nota: 'vazia' };
+  const img = recorte(loc.arr, loc.w, 0, 0, loc.w, loc.h, 2, 16);
+  let texto = '', conf = 0, nota = '';
+  if (lista) await worker.setParameters({ tessedit_char_whitelist: lista });
+  try {
+    let { data } = await worker.recognize(toInput(img));
+    texto = limpa(data.text); conf = Math.round(data.confidence);
+    if (!texto) {
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      ({ data } = await worker.recognize(toInput(img)));
+      await worker.setParameters({ tessedit_pageseg_mode: '7' });
+      texto = limpa(data.text); conf = Math.round(data.confidence); nota = 'releitura em bloco';
+    }
+  } finally {
+    if (lista) await worker.setParameters({ tessedit_char_whitelist: '' });
+  }
+  return { texto, conf, tinta, nota };
+}
+
+async function lerCelulas(worker, a, opt) {
+  const rows = a.ys.length - 1, cols = a.xs.length - 1, total = rows * cols;
+  await worker.setParameters({ tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' });
+  const grid = [], detalhes = [];
+  let feitas = 0;
+  for (let i = 0; i < rows; i++) {
+    const linha = [];
+    for (let j = 0; j < cols; j++) {
+      const r = await lerCelula(worker, a, i, j, opt.toInput);
+      linha.push(r.texto);
+      detalhes.push({ i, j, ...r });
+      feitas++;
+      if (opt.onCell) opt.onCell(i, j, r, feitas, total);
+    }
+    grid.push(linha);
+  }
+  // segunda passada: em colunas quase todas numéricas, relê só com dígitos as células que saíram com letras
+  const ehNum = s => /^-?[\d.,]+$/.test(s);
+  for (let j = 0; j < cols; j++) {
+    const col = detalhes.filter(d => d.j === j && d.texto);
+    if (col.length < 3 || col.filter(d => ehNum(d.texto)).length / col.length < 0.7) continue;
+    for (const d of col) {
+      if (ehNum(d.texto)) continue;
+      const r = await lerCelula(worker, a, d.i, d.j, opt.toInput, '0123456789.,');
+      if (r.texto && ehNum(r.texto)) {
+        d.nota = 'relida só com dígitos, antes "' + d.texto + '"';
+        d.texto = r.texto; d.conf = r.conf;
+        grid[d.i][d.j] = r.texto;
+        if (opt.onFix) opt.onFix(d);
+      }
+    }
+  }
+  // terceira passada: célula longa de baixa confiança que difere em 1 caractere do valor dominante da coluna
+  const dist1 = (s, t) => {
+    if (Math.abs(s.length - t.length) > 1) return false;
+    let i = 0; while (i < s.length && i < t.length && s[i] === t[i]) i++;
+    if (s.length === t.length) return s.slice(i + 1) === t.slice(i + 1);
+    return s.length > t.length ? s.slice(i + 1) === t.slice(i) : s.slice(i) === t.slice(i + 1);
+  };
+  for (let j = 0; j < cols; j++) {
+    const col = detalhes.filter(d => d.j === j && d.texto);
+    const cont = {};
+    col.forEach(d => { cont[d.texto] = (cont[d.texto] || 0) + 1; });
+    const top = Object.entries(cont).sort((x, y) => y[1] - x[1])[0];
+    if (!top || top[0].length < 5 || top[1] < 3 || top[1] / col.length < 0.6) continue;
+    for (const d of col) {
+      if (d.texto === top[0] || d.texto.length < 5 || d.conf >= 92 || !dist1(d.texto, top[0])) continue;
+      d.nota = 'ajustada ao valor dominante da coluna, antes "' + d.texto + '"';
+      d.texto = top[0];
+      grid[d.i][d.j] = top[0];
+      if (opt.onFix) opt.onFix(d);
+    }
+  }
+  return { grid, detalhes };
+}
+
+// Modo sem grade: lê a imagem toda e devolve as palavras com posição.
+async function lerTexto(worker, a, toInput) {
+  await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+  const rgba = new Uint8ClampedArray(a.W * a.H * 4);
+  for (let i = 0; i < a.W * a.H; i++) { rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = a.clean[i]; rgba[4 * i + 3] = 255; }
+  const { data } = await worker.recognize(toInput({ data: rgba, width: a.W, height: a.H }));
+  const words = [], descartadas = [];
+  (data.lines || []).forEach(l => l.words.forEach(w => {
+    const t = w.text.trim();
+    if (t && w.confidence > 30) words.push({ t, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1, h: w.bbox.y1 - w.bbox.y0, c: Math.round(w.confidence) });
+    else descartadas.push('"' + t + '" conf=' + Math.round(w.confidence) + '%');
+  }));
+  return { words, descartadas, confianca: Math.round(data.confidence), chars: data.text.length };
+}
+
+// Agrupa palavras em linhas pela altura (centro vertical).
+function palavrasParaLinhas(words) {
+  const ws = [...words].sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1));
+  if (!ws.length) return [];
+  const hs = ws.map(w => w.h).sort((a, b) => a - b), med = hs[hs.length >> 1];
+  const rows = [];
+  ws.forEach(w => {
+    const yc = (w.y0 + w.y1) / 2, r = rows[rows.length - 1];
+    if (r && Math.abs(yc - r.y) <= 0.6 * med) {
+      r.words.push(w);
+      r.y = r.words.reduce((s, q) => s + (q.y0 + q.y1) / 2, 0) / r.words.length;
+    } else rows.push({ y: yc, words: [w] });
+  });
+  return rows.map((r, n) => ({
+    n: n + 1, y: r.y,
+    conf: Math.round(r.words.reduce((s, w) => s + w.c, 0) / r.words.length),
+    words: r.words.sort((a, b) => a.x0 - b.x0)
+  }));
+}
+/* CORE-END */
+
+const $ = id => document.getElementById(id);
+let currentFile = null;
+let srcCanvas = null, srcData = null;   // foto (no máximo 2600 px) e seus pixels
+let quad = null;                        // 4 cantos da tabela na foto: TL, TR, BR, BL
+let ocrLines = [];
+let gradeAtual = null;                  // grade detectada (editável) da imagem tratada
+let ocrGrid = [];                       // grade como saiu do OCR, para comparar com as correções manuais
+
+/* ---------- log ---------- */
+const logLines = [];
+const t0 = performance.now();
+function log(msg, nivel = 'info') {
+  const t = ((performance.now() - t0) / 1000).toFixed(2).padStart(7);
+  const linha = '[' + t + 's] ' + nivel.toUpperCase().padEnd(5) + ' ' + msg;
+  logLines.push(linha);
+  const el = $('log');
+  el.textContent += linha + '\n';
+  el.scrollTop = el.scrollHeight;
+  $('logcount').textContent = logLines.length + ' linhas';
+}
+window.addEventListener('error', e => log('Erro de JavaScript: ' + e.message, 'erro'));
+window.addEventListener('unhandledrejection', e => log('Promessa rejeitada: ' + (e.reason && e.reason.message || e.reason), 'erro'));
+
+function setStatus(msg, err) {
+  $('status').textContent = msg;
+  $('status').classList.toggle('err', !!err);
+}
+const pausa = () => new Promise(r => setTimeout(r, 30));
+
+/* ---------- escolher a foto ---------- */
+function setFile(f) {
+  if (!f || !f.type.startsWith('image/')) {
+    log('Arquivo recusado: ' + (f ? f.name + ' (' + (f.type || 'tipo desconhecido') + ')' : 'nenhum'), 'aviso');
+    return setStatus('Escolha um arquivo de imagem.', true);
+  }
+  currentFile = f;
+  log('Arquivo escolhido: ' + f.name + ' | ' + f.type + ' | ' + Math.round(f.size / 1024) + ' KB');
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 2600 / Math.max(img.naturalWidth, img.naturalHeight));
+    srcCanvas = document.createElement('canvas');
+    srcCanvas.width = Math.round(img.naturalWidth * k);
+    srcCanvas.height = Math.round(img.naturalHeight * k);
+    const ctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, srcCanvas.width, srcCanvas.height);
+    const id = ctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+    srcData = { data: id.data, width: id.width, height: id.height };
+    log('Dimensões da imagem: ' + img.naturalWidth + ' × ' + img.naturalHeight + ' px' +
+      (k < 1 ? ' (reduzida para ' + srcData.width + ' × ' + srcData.height + ' para processar)' : ''));
+    URL.revokeObjectURL(url);
+    resetQuad();
+    $('cropbox').hidden = false;
+    $('run').disabled = false;
+    setStatus(f.name + ': marque os cantos da tabela e clique em "Ler a foto".');
+  };
+  img.onerror = () => {
+    log('Não foi possível abrir a imagem (formato não suportado pelo navegador).', 'erro');
+    setStatus('Não foi possível abrir essa imagem. Tente JPG ou PNG.', true);
+  };
+  img.src = url;
+}
+$('file').addEventListener('change', e => setFile(e.target.files[0]));
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+
+/* ---------- 4 pontos para marcar os cantos da tabela ---------- */
+const fCrop = () => Math.min(1, 1100 / srcData.width);
+function resetQuad() {
+  const w = srcData.width, h = srcData.height, mx = w * 0.06, my = h * 0.06;
+  quad = [[mx, my], [w - mx, my], [w - mx, h - my], [mx, h - my]];
+  drawCrop();
+}
+function drawCrop() {
+  const c = $('crop'), f = fCrop();
+  c.width = Math.round(srcData.width * f);
+  c.height = Math.round(srcData.height * f);
+  const ctx = c.getContext('2d');
+  ctx.drawImage(srcCanvas, 0, 0, c.width, c.height);
+  const s = c.width / (c.getBoundingClientRect().width || c.width);   // pixels do canvas por pixel de tela
+  const pts = quad.map(p => [p[0] * f, p[1] * f]);
+  ctx.lineWidth = 2.5 * s;
+  ctx.strokeStyle = '#ffb000';
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.closePath();
+  ctx.stroke();
+  pts.forEach((p, i) => {
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], 11 * s, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffb000';
+    ctx.fill();
+    ctx.lineWidth = 2 * s;
+    ctx.strokeStyle = '#000';
+    ctx.stroke();
+    ctx.fillStyle = '#000';
+    ctx.font = 'bold ' + 12 * s + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), p[0], p[1]);
+  });
+}
+function pontoNaFoto(e) {
+  const c = $('crop'), r = c.getBoundingClientRect(), f = fCrop();
+  return [(e.clientX - r.left) * (c.width / r.width) / f, (e.clientY - r.top) * (c.height / r.height) / f];
+}
+let arrasto = -1;
+$('crop').addEventListener('pointerdown', e => {
+  if (!quad) return;
+  const c = $('crop'), r = c.getBoundingClientRect(), p = pontoNaFoto(e);
+  const lim = 30 * (c.width / r.width) / fCrop();   // 30 px de tela, em coordenadas da foto
+  let best = -1, bd = lim;
+  quad.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = i; } });
+  if (best >= 0) { arrasto = best; c.setPointerCapture(e.pointerId); e.preventDefault(); }
+});
+$('crop').addEventListener('pointermove', e => {
+  if (arrasto < 0) return;
+  const p = pontoNaFoto(e);
+  quad[arrasto] = [Math.max(0, Math.min(srcData.width, p[0])), Math.max(0, Math.min(srcData.height, p[1]))];
+  drawCrop();
+});
+['pointerup', 'pointercancel'].forEach(ev => $('crop').addEventListener(ev, () => {
+  if (arrasto < 0) return;
+  log('Ponto ' + (arrasto + 1) + ' movido para (' + Math.round(quad[arrasto][0]) + ', ' + Math.round(quad[arrasto][1]) + ')');
+  arrasto = -1;
+}));
+$('resetq').addEventListener('click', () => { if (srcData) { resetQuad(); log('Pontos reiniciados.'); } });
+window.addEventListener('resize', () => { if (srcData) drawCrop(); });
+
+/* ---------- imagem tratada ---------- */
+function endireitar() {
+  const q = $('rectify').checked ? quad : [[0, 0], [srcData.width, 0], [srcData.width, srcData.height], [0, srcData.height]];
+  const d = (p, r) => Math.hypot(p[0] - r[0], p[1] - r[1]);
+  let W = Math.max(d(q[0], q[1]), d(q[3], q[2])), H = Math.max(d(q[0], q[3]), d(q[1], q[2]));
+  const k = Math.min(1, 2000 / Math.max(W, H));
+  W = Math.round(W * k); H = Math.round(H * k);
+  log('Área usada: ' + ($('rectify').checked ? 'quadrilátero com ' + q.map(p => '(' + Math.round(p[0]) + ',' + Math.round(p[1]) + ')').join(' ') : 'foto inteira') + ' → ' + W + ' × ' + H + ' px');
+  return warpQuad(srcData, q, W, H);
+}
+function mostrarTratada(a) {
+  gradeAtual = a;
+  const base = document.createElement('canvas');
+  base.width = a.W; base.height = a.H;
+  const bctx = base.getContext('2d');
+  const id = bctx.createImageData(a.W, a.H);
+  for (let i = 0; i < a.W * a.H; i++) { const v = a.norm[i]; id.data[4 * i] = id.data[4 * i + 1] = id.data[4 * i + 2] = v; id.data[4 * i + 3] = 255; }
+  bctx.putImageData(id, 0, 0);
+  a.base = base;
+  desenhaGrade();
+  $('procbox').hidden = false;
+}
+function desenhaGrade() {
+  const a = gradeAtual, c = $('proc');
+  c.width = a.W; c.height = a.H;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(a.base, 0, 0);
+  ctx.strokeStyle = '#e8590c';
+  ctx.lineWidth = Math.max(2, a.W / 600);
+  a.ys.forEach(l => { ctx.beginPath(); ctx.moveTo(0, l.c); ctx.lineTo(a.W, l.c); ctx.stroke(); });
+  a.xs.forEach(l => { ctx.beginPath(); ctx.moveTo(l.c, 0); ctx.lineTo(l.c, a.H); ctx.stroke(); });
+  const l = a.ys.length - 1, k = a.xs.length - 1;
+  $('gcount').textContent = 'Grade atual: ' + l + ' linhas × ' + k + ' colunas (' + (l * k) + ' células).';
+}
+const ordena = a => { a.ys.sort((p, q) => p.c - q.c); a.xs.sort((p, q) => p.c - q.c); };
+let linhaArrastada = null;
+function pontoNaGrade(e) {
+  const c = $('proc'), r = c.getBoundingClientRect(), k = c.width / r.width;
+  return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k, tol: 14 * k };
+}
+function linhaMaisPerto(p) {
+  let best = null, bd = p.tol;
+  gradeAtual.ys.forEach((l, i) => { const d = Math.abs(l.c - p.y); if (d < bd) { bd = d; best = { eixo: 'y', i, l }; } });
+  gradeAtual.xs.forEach((l, i) => { const d = Math.abs(l.c - p.x); if (d < bd) { bd = d; best = { eixo: 'x', i, l }; } });
+  return best;
+}
+$('proc').addEventListener('pointerdown', e => {
+  if (!gradeAtual) return;
+  const p = pontoNaGrade(e), a = gradeAtual, modo = $('gmodo').value;
+  const nome = eixo => (eixo === 'y' ? 'horizontal' : 'vertical');
+  if (modo === 'addh' || modo === 'addv') {
+    const eixo = modo === 'addh' ? 'y' : 'x', lista = eixo === 'y' ? a.ys : a.xs;
+    const c = Math.max(0, Math.min((eixo === 'y' ? a.H : a.W) - 1, Math.round(eixo === 'y' ? p.y : p.x)));
+    lista.push({ c, t: 4 });
+    ordena(a);
+    log('Linha ' + nome(eixo) + ' adicionada em ' + (eixo === 'y' ? 'y=' : 'x=') + c);
+    desenhaGrade();
+    setStatus('Grade alterada. Clique em "Reler com esta grade" para ler as células de novo.');
+    return;
+  }
+  const alvo = linhaMaisPerto(p);
+  if (!alvo) return;
+  if (modo === 'remover') {
+    const lista = alvo.eixo === 'y' ? a.ys : a.xs;
+    if (lista.length <= 2) return setStatus('A grade precisa de pelo menos 2 linhas ' + nome(alvo.eixo) + 's.', true);
+    lista.splice(alvo.i, 1);
+    log('Linha ' + nome(alvo.eixo) + ' removida (' + (alvo.eixo === 'y' ? 'y=' : 'x=') + Math.round(alvo.l.c) + ')');
+    desenhaGrade();
+    setStatus('Grade alterada. Clique em "Reler com esta grade" para ler as células de novo.');
+    return;
+  }
+  linhaArrastada = alvo;
+  $('proc').setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+$('proc').addEventListener('pointermove', e => {
+  if (!linhaArrastada) return;
+  const p = pontoNaGrade(e), a = gradeAtual, y = linhaArrastada.eixo === 'y';
+  linhaArrastada.l.c = Math.max(0, Math.min((y ? a.H : a.W) - 1, y ? p.y : p.x));
+  desenhaGrade();
+});
+['pointerup', 'pointercancel'].forEach(ev => $('proc').addEventListener(ev, () => {
+  if (!linhaArrastada) return;
+  const y = linhaArrastada.eixo === 'y';
+  log('Linha ' + (y ? 'horizontal' : 'vertical') + ' movida para ' + (y ? 'y=' : 'x=') + Math.round(linhaArrastada.l.c));
+  linhaArrastada = null;
+  ordena(gradeAtual);
+  desenhaGrade();
+  setStatus('Grade alterada. Clique em "Reler com esta grade" para ler as células de novo.');
+}));
+$('regrade').addEventListener('click', () => {
+  if (!srcData) return;
+  const a = analisar(endireitar());
+  mostrarTratada(a);
+  log('Grade automática refeita: ' + (a.ys.length - 1) + ' linhas × ' + (a.xs.length - 1) + ' colunas');
+  setStatus('Grade automática restaurada. Clique em "Reler com esta grade".');
+});
+$('reler').addEventListener('click', () => {
+  if (!gradeAtual) return;
+  executar({ reusar: true });
+});
+function canvasDe(img) {
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  c.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+  return c;
+}
+const nomes = {
+  'loading tesseract core': 'Carregando o leitor de texto…',
+  'initializing tesseract': 'Iniciando o leitor…',
+  'loading language traineddata': 'Baixando o idioma (só na primeira vez)…',
+  'initializing api': 'Preparando…'
+};
+
+/* ---------- ler a foto ---------- */
+$('run').addEventListener('click', () => executar({}));
+async function executar(opt) {
+  if (!srcData) return;
+  if (typeof Tesseract === 'undefined') {
+    log('Tesseract.js não carregou (sem internet ou CDN bloqueado).', 'erro');
+    return setStatus('Não foi possível carregar o leitor de texto. Verifique a conexão com a internet.', true);
+  }
+  $('run').disabled = true;
+  $('reler').disabled = true;
+  $('bar').hidden = false;
+  $('bar').value = 0;
+  const lang = $('lang').value;
+  const ini = performance.now();
+  const seg = t => ((performance.now() - t) / 1000).toFixed(2) + 's';
+  let silenciar = true, worker = null, ultimo = -1;
+  log('=== Nova leitura === arquivo=' + currentFile.name + ' | idioma=' + lang + ' | tipo=' + $('modo').value);
+  try {
+    let a;
+    if (opt.reusar) {
+      a = gradeAtual;
+      ordena(a);
+      log('Relendo com a grade ajustada manualmente | ' + a.W + ' × ' + a.H + ' px');
+    } else {
+      setStatus('Endireitando e tratando a imagem…');
+      await pausa();
+      const ti = performance.now();
+      a = analisar(endireitar());
+      log('Imagem tratada em ' + seg(ti) + ' | ' + a.W + ' × ' + a.H + ' px');
+    }
+    log('Linhas horizontais (' + a.ys.length + '): y = ' + a.ys.map(l => Math.round(l.c)).join(', '));
+    log('Linhas verticais (' + a.xs.length + '): x = ' + a.xs.map(l => Math.round(l.c)).join(', '));
+    if (!opt.reusar) mostrarTratada(a);
+
+    let modo = opt.reusar ? 'bordas' : $('modo').value;
+    const linhas = a.ys.length - 1, colunas = a.xs.length - 1;
+    if (modo === 'bordas' && (linhas < 2 || colunas < 2)) {
+      log('Grade não encontrada (' + linhas + ' linhas × ' + colunas + ' colunas). Lendo como texto solto.', 'aviso');
+      modo = 'texto';
+    }
+
+    worker = await Tesseract.createWorker(lang, 1, {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          if (silenciar) return;
+          setStatus('Lendo o texto… ' + Math.round(m.progress * 100) + '%');
+          $('bar').value = m.progress;
+          const p = Math.floor(m.progress * 10);
+          if (p !== ultimo) { ultimo = p; log('OCR ' + p * 10 + '%'); }
+        } else {
+          setStatus(nomes[m.status] || m.status);
+          log('status: ' + m.status);
+        }
+      }
+    });
+    log('Leitor pronto em ' + seg(ini));
+
+    if (modo === 'bordas') {
+      const total = linhas * colunas, tc = performance.now();
+      log('Grade: ' + linhas + ' linhas × ' + colunas + ' colunas = ' + total + ' células');
+      const { grid, detalhes } = await lerCelulas(worker, a, {
+        toInput: canvasDe,
+        onFix: d => log('L' + (d.i + 1) + 'C' + (d.j + 1) + ' corrigida (' + d.nota + ') → "' + d.texto + '"'),
+        onCell: (i, j, r, feitas) => {
+          $('bar').value = feitas / total;
+          setStatus('Lendo células… ' + feitas + ' de ' + total);
+          if ($('verbose').checked) log('L' + (i + 1) + 'C' + (j + 1) + ' "' + r.texto + '" conf=' + r.conf + '% tinta=' + r.tinta + '%' + (r.nota ? ' (' + r.nota + ')' : ''));
+        }
+      });
+      const lidas = detalhes.filter(d => d.texto);
+      const media = lidas.length ? Math.round(lidas.reduce((s, d) => s + d.conf, 0) / lidas.length) : 0;
+      log('Células lidas em ' + seg(tc) + ' | com texto=' + lidas.length + ' | vazias=' + (total - lidas.length) + ' | confiança média=' + media + '%');
+      const baixas = lidas.filter(d => d.conf < 60).map(d => 'L' + (d.i + 1) + 'C' + (d.j + 1) + ' "' + d.texto + '" ' + d.conf + '%');
+      if (baixas.length) log('Células com confiança baixa (< 60%), vale conferir: ' + baixas.join(', '), 'aviso');
+      ocrLines = [];
+      $('gapbox').hidden = true;
+      log('Grade final: ' + grid.length + ' linhas × ' + colunas + ' colunas');
+      if ($('verbose').checked) log('Conteúdo da grade (células separadas por " | "):\n' + grid.map((r, i) => String(i + 1).padStart(3) + ': ' + r.join(' | ')).join('\n'));
+      render(grid);
+      setStatus('Pronto: ' + grid.length + ' linhas × ' + colunas + ' colunas.');
+    } else {
+      const tc = performance.now();
+      silenciar = false;
+      const r = await lerTexto(worker, a, canvasDe);
+      silenciar = true;
+      ocrLines = palavrasParaLinhas(r.words);
+      log('Reconhecimento em ' + seg(tc) + ' | confiança média=' + r.confianca + '% | caracteres=' + r.chars + ' | palavras=' + r.words.length + ' | descartadas (conf ≤ 30%)=' + r.descartadas.length + ' | linhas=' + ocrLines.length);
+      if ($('verbose').checked) {
+        ocrLines.forEach(l => log('L' + l.n + ' y=' + Math.round(l.y) + ' conf=' + l.conf + '% | ' +
+          l.words.map(w => w.t + ' [x' + w.x0 + '-' + w.x1 + ' h' + w.h + ' ' + w.c + '%]').join('  ')));
+        r.descartadas.forEach(d => log('descartada: ' + d, 'aviso'));
+      }
+      const suspeitas = ocrLines.flatMap(l => l.words.filter(w => w.c < 70).map(w => 'L' + l.n + ' "' + w.t + '" ' + w.c + '%'));
+      if (suspeitas.length) log('Palavras com confiança baixa (< 70%), vale conferir: ' + suspeitas.join(', '), 'aviso');
+      $('gapbox').hidden = false;
+      if (!ocrLines.length) {
+        setStatus('Nenhum texto encontrado. Marque melhor a tabela ou use uma foto mais nítida.', true);
+        log('Nenhum texto aproveitável na imagem.', 'erro');
+      } else setStatus('Pronto: ' + ocrLines.length + ' linhas lidas.');
+      buildGrid();
+    }
+  } catch (err) {
+    setStatus('Erro ao ler a foto: ' + err.message, true);
+    log('ERRO: ' + err.message + (err.stack ? '\n' + err.stack : ''), 'erro');
+  } finally {
+    if (worker) { try { await worker.terminate(); } catch (e) { /* ignora */ } }
+    log('Tempo total da leitura: ' + seg(ini));
+    $('run').disabled = false;
+    $('reler').disabled = false;
+    $('bar').hidden = true;
+  }
+}
+
+/* ---------- montar linhas e colunas a partir das posições das palavras (modo sem grade) ---------- */
+$('gap').addEventListener('input', () => { if (ocrLines.length) buildGrid(); });
+
+function buildGrid() {
+  const k = parseFloat($('gap').value);
+  const hs = ocrLines.flatMap(l => l.words.map(w => w.h)).sort((a, b) => a - b);
+  const medH = hs[Math.floor(hs.length / 2)] || 20;
+  log('=== Montagem da grade === separação=' + k + ' × altura mediana das palavras=' + medH + 'px → limite de ' + Math.round(k * medH) + 'px entre palavras da mesma célula');
+
+  // 1) em cada linha, junta palavras próximas em uma célula
+  const rows = ocrLines.map(l => {
+    const cells = [];
+    [...l.words].sort((a, b) => a.x0 - b.x0).forEach(w => {
+      const last = cells[cells.length - 1];
+      if (last && w.x0 - last.x1 <= k * medH) { last.t += ' ' + w.t; last.x1 = w.x1; }
+      else cells.push({ t: w.t, x0: w.x0, x1: w.x1 });
+    });
+    return cells;
+  });
+  if ($('verbose').checked) rows.forEach((r, i) => log('linha ' + (i + 1) + ': ' + r.length + ' célula(s) → ' +
+    r.map(c => '"' + c.t + '" [' + c.x0 + '-' + c.x1 + ']').join(' | ')));
+
+  // 2) colunas = faixas horizontais ocupadas (só linhas com 2+ células definem colunas)
+  const multi = rows.filter(r => r.length > 1).flat();
+  const src = multi.length ? multi : rows.flat();
+  const faixas = [];
+  src.map(c => [c.x0, c.x1]).sort((a, b) => a[0] - b[0]).forEach(([a, b]) => {
+    const f = faixas[faixas.length - 1];
+    if (f && a <= f[1] + medH * 0.5) f[1] = Math.max(f[1], b);
+    else faixas.push([a, b]);
+  });
+  const colOf = x => {
+    let best = 0, bd = Infinity;
+    faixas.forEach((f, i) => {
+      const d = x < f[0] ? f[0] - x : x > f[1] ? x - f[1] : 0;
+      if (d < bd) { bd = d; best = i; }
+    });
+    return best;
+  };
+  log('Colunas detectadas: ' + faixas.length + (multi.length ? '' : ' (nenhuma linha com 2+ células; usando todas)') + ' → ' +
+    faixas.map((f, i) => 'col' + (i + 1) + ' [' + f[0] + '-' + f[1] + ']').join('  '));
+
+  // 3) distribui as células na grade
+  let colisoes = 0;
+  const grid = rows.map((r, ri) => {
+    const line = Array(faixas.length).fill('');
+    r.forEach(c => {
+      const i = colOf(r.length > 1 ? (c.x0 + c.x1) / 2 : c.x0);
+      if (line[i]) { colisoes++; log('linha ' + (ri + 1) + ': duas células caíram na col' + (i + 1) + ' ("' + line[i] + '" + "' + c.t + '"), foram unidas', 'aviso'); }
+      line[i] = line[i] ? line[i] + ' ' + c.t : c.t;
+    });
+    return line;
+  });
+  log('Grade final: ' + grid.length + ' linhas × ' + faixas.length + ' colunas | colisões=' + colisoes);
+  if ($('verbose').checked) log('Conteúdo da grade (células separadas por " | "):\n' + grid.map((r, i) => String(i + 1).padStart(3) + ': ' + r.join(' | ')).join('\n'));
+  render(grid);
+}
+
+/* ---------- mostrar a tabela editável ---------- */
+const letraCol = i => { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+const escH = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const escA = s => escH(s).replace(/"/g, '&quot;');
+const celulaHtml = v => '<td contenteditable="true" spellcheck="false" data-o="' + escA(v) + '">' + escH(v) + '</td>';
+function linhaHtml(r) {
+  return '<tr><td class="rn"><span class="n"></span><button class="x" type="button" data-del="row" title="Remover esta linha" aria-label="Remover esta linha">✕</button></td>' + r.map(celulaHtml).join('') + '</tr>';
+}
+function render(grid) {
+  const out = $('out');
+  ocrGrid = grid.map(r => [...r]);
+  if (!grid.length) {
+    out.innerHTML = '<div class="empty">Nada para mostrar ainda.</div>';
+    $('dl').disabled = $('copy').disabled = true;
+    return;
+  }
+  const cols = grid[0].length;
+  let h = '<div class="tablewrap"><table id="tbl"><thead><tr><th></th>';
+  for (let c = 0; c < cols; c++) h += '<th><span class="n"></span><button class="x" type="button" data-del="col" title="Remover esta coluna" aria-label="Remover esta coluna">✕</button></th>';
+  h += '</tr></thead><tbody>' + grid.map(linhaHtml).join('') + '</tbody></table></div>' +
+    '<div class="tools"><button id="addrow" class="ghost" type="button">Adicionar linha</button>' +
+    '<span class="meta" id="tcount" style="margin:0"></span></div>' +
+    '<p class="meta">Use o ✕ no cabeçalho ou no número da linha para remover. Para recuperar algo removido sem querer, leia a foto de novo.</p>';
+  out.innerHTML = h;
+  renumera();
+  $('dl').disabled = $('copy').disabled = false;
+}
+function renumera() {
+  document.querySelectorAll('#tbl thead th .n').forEach((s, i) => { s.textContent = letraCol(i); });
+  document.querySelectorAll('#tbl tbody tr').forEach((tr, i) => { tr.querySelector('.rn .n').textContent = i + 1; });
+  const l = document.querySelectorAll('#tbl tbody tr').length, c = document.querySelectorAll('#tbl thead th .n').length;
+  if ($('tcount')) $('tcount').textContent = l + ' linhas × ' + c + ' colunas';
+  if (!l || !c) { $('dl').disabled = $('copy').disabled = true; }
+}
+$('out').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'addrow') {
+    const cols = document.querySelectorAll('#tbl thead th .n').length;
+    document.querySelector('#tbl tbody').insertAdjacentHTML('beforeend', linhaHtml(Array(cols).fill('')));
+    renumera();
+    log('Linha adicionada ao final da tabela.');
+    return;
+  }
+  if (b.dataset.del === 'row') {
+    const tr = b.closest('tr'), n = [...tr.parentNode.children].indexOf(tr) + 1;
+    const txt = [...tr.querySelectorAll('td[contenteditable]')].map(td => td.innerText.trim()).join(' | ');
+    tr.remove();
+    log('Linha ' + n + ' removida da tabela: ' + txt);
+    renumera();
+  } else if (b.dataset.del === 'col') {
+    const th = b.closest('th'), j = [...th.parentNode.children].indexOf(th);   // 0 é o canto vazio
+    const nome = letraCol(j - 1);
+    const vals = [...document.querySelectorAll('#tbl tbody tr')].map(tr => tr.children[j].innerText.trim());
+    th.remove();
+    document.querySelectorAll('#tbl tbody tr').forEach(tr => tr.children[j].remove());
+    log('Coluna ' + nome + ' removida da tabela (' + vals.filter(Boolean).length + ' células com texto)');
+    renumera();
+  }
+});
+
+function readTable() {
+  return [...document.querySelectorAll('#tbl tbody tr')]
+    .map(tr => [...tr.querySelectorAll('td[contenteditable]')].map(td => td.innerText.trim()));
+}
+
+/* ---------- converter texto em número (formato brasileiro) ---------- */
+function toValue(s) {
+  const t = s.trim();
+  if (!t) return '';
+  const u = t.replace(/^R\$\s?/, '').replace(/\s/g, '');
+  if (/^0\d/.test(u)) return t;                                   // códigos como 00123
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(u)) return Number(u.replace(/\./g, '').replace(',', '.'));
+  if (/^-?\d+,\d+$/.test(u)) return Number(u.replace(',', '.'));
+  if (/^-?\d+(\.\d+)?$/.test(u)) return Number(u);
+  return t;
+}
+
+/* ---------- baixar .xlsx ---------- */
+$('dl').addEventListener('click', () => {
+  if (typeof XLSX === 'undefined') return ($('status2').textContent = 'Não foi possível carregar o gerador de Excel. Verifique a internet.');
+  const conv = $('nums').checked;
+  const bruto = readTable();
+  const aoa = bruto.map(r => r.map(v => (conv ? toValue(v) : v)));
+
+  const editadas = [];
+  [...document.querySelectorAll('#tbl tbody tr')].forEach((tr, i) => [...tr.querySelectorAll('td[contenteditable]')].forEach((td, j) => {
+    const o = td.dataset.o, v = td.innerText.trim();
+    if (o !== undefined && o !== v) editadas.push('L' + (i + 1) + 'C' + (j + 1) + ' "' + o + '" → "' + v + '"');
+  }));
+  log('=== Exportação === correções manuais em relação ao OCR: ' + editadas.length + (editadas.length ? '\n' + editadas.join('\n') : ''));
+  const convertidas = [];
+  aoa.forEach((r, i) => r.forEach((v, j) => { if (typeof v === 'number') convertidas.push('L' + (i + 1) + 'C' + (j + 1) + ' "' + bruto[i][j] + '" → ' + v); }));
+  log('Conversão numérica=' + (conv ? 'ligada' : 'desligada') + ' | células que viraram número=' + convertidas.length +
+    (convertidas.length && $('verbose').checked ? '\n' + convertidas.join('\n') : ''));
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = aoa[0].map((_, c) => ({ wch: Math.min(50, Math.max(8, ...aoa.map(r => String(r[c] ?? '').length)) + 2) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Planilha');
+  const nome = (currentFile ? currentFile.name.replace(/\.[^.]+$/, '') : 'planilha') + '.xlsx';
+  XLSX.writeFile(wb, nome);
+  $('status2').textContent = 'Arquivo ' + nome + ' gerado.';
+});
+
+/* ---------- copiar para colar no Excel ---------- */
+$('copy').addEventListener('click', async () => {
+  const tsv = readTable().map(r => r.join('\t')).join('\n');
+  try {
+    await navigator.clipboard.writeText(tsv);
+    $('status2').textContent = 'Copiado. Cole em qualquer célula do Excel.';
+  } catch {
+    $('status2').textContent = 'Não foi possível copiar automaticamente.';
+  }
+});
+
+/* ---------- botões do log ---------- */
+$('logcopy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(logLines.join('\n'));
+    log('Log copiado para a área de transferência.');
+  } catch {
+    const r = document.createRange();
+    r.selectNodeContents($('log'));
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+    log('Cópia automática indisponível. O texto do log foi selecionado, use Ctrl+C.', 'aviso');
+  }
+});
+$('logdl').addEventListener('click', () => {
+  const blob = new Blob([logLines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'log-foto-para-excel.txt';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('logclear').addEventListener('click', () => {
+  logLines.length = 0;
+  $('log').textContent = '';
+  $('logcount').textContent = '0 linhas';
+});
+
+log('Página carregada | Tesseract=' + (typeof Tesseract !== 'undefined' ? 'ok' : 'FALHOU') +
+  ' | XLSX=' + (typeof XLSX !== 'undefined' ? 'ok' : 'FALHOU') + ' | ' + navigator.userAgent,
+  (typeof Tesseract !== 'undefined' && typeof XLSX !== 'undefined') ? 'info' : 'erro');
+</script>
+</body>
+</html>
